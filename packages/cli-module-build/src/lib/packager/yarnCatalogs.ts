@@ -14,9 +14,6 @@
  * limitations under the License.
  */
 
-import { readFile } from 'node:fs/promises';
-import { resolve as resolvePath } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import type { PackageManager } from '@backstage/cli-node/alpha';
 
 /** The empty name denotes `catalog:`, distinct from `catalog:default`. */
@@ -31,51 +28,44 @@ const DEPENDENCY_FIELDS = [
   'optionalDependencies',
 ] as const;
 
-/**
- * Reads the catalogs from `.yarnrc.yml` in the workspace root. The `catalog`
- * field is the unnamed catalog, and `catalogs` holds the named ones.
- */
-export async function readYarnCatalogs(
-  workspaceRootDir: string,
-  yarn: Pick<PackageManager, 'run'>,
-): Promise<YarnCatalogs> {
-  const rcPath = resolvePath(workspaceRootDir, '.yarnrc.yml');
-  let contents: string;
-  try {
-    contents = await readFile(rcPath, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return {};
-    }
-    throw error;
-  }
-  // Like Yarn, preserve unquoted ranges such as 1.10 as strings.
-  const data = (parseYaml(contents, {
-    schema: 'failsafe',
-  }) ?? {}) as {
-    catalog?: Record<string, string>;
-    catalogs?: Record<string, Record<string, string>>;
-  };
-  // Delegate variable expansion (including nested fallbacks) to the workspace's
-  // Yarn, without starting a subprocess for ordinary version ranges.
-  for (const key of ['catalog', 'catalogs'] as const) {
-    if (data[key] && JSON.stringify(data[key]).includes('${')) {
-      const chunks: Buffer[] = [];
-      await yarn.run(['config', 'get', key, '--json'], {
-        onStdout: chunk => chunks.push(chunk),
-      });
-      data[key] = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    }
-  }
-  return {
-    ...(data.catalog ? { '': data.catalog } : {}),
-    ...data.catalogs,
-  };
-}
-
 type Manifest = { name?: string } & Partial<
   Record<(typeof DEPENDENCY_FIELDS)[number], Record<string, string>>
 >;
+
+/** Share effective settings across packages without invoking Yarn for unused sections. */
+export function createYarnCatalogLoader(yarn: Pick<PackageManager, 'run'>) {
+  const catalogs: YarnCatalogs = {};
+  const loaded = new Set<string>();
+
+  async function load(pkg: Manifest) {
+    for (const field of DEPENDENCY_FIELDS) {
+      for (const spec of Object.values(pkg[field] ?? {})) {
+        if (!spec.startsWith(CATALOG_PROTOCOL)) {
+          continue;
+        }
+        const key = spec === CATALOG_PROTOCOL ? 'catalog' : 'catalogs';
+        if (loaded.has(key)) {
+          continue;
+        }
+        const chunks: Buffer[] = [];
+        await yarn.run(['config', 'get', key, '--json'], {
+          onStdout: chunk => chunks.push(chunk),
+        });
+        // Yarn prints the literal `undefined` for an absent setting.
+        const output = Buffer.concat(chunks).toString('utf8').trim();
+        const value = output === 'undefined' ? {} : JSON.parse(output);
+        if (key === 'catalog') {
+          catalogs[''] = value;
+        } else {
+          Object.assign(catalogs, value);
+        }
+        loaded.add(key);
+      }
+    }
+  }
+
+  return { catalogs, load };
+}
 
 // Yarn binds local catalog dependencies to the root workspace's locator.
 // A plain string replacement would resolve them relative to the package.

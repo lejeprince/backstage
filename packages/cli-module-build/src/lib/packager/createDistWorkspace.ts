@@ -42,9 +42,8 @@ import { readBuildOptions } from '../role';
 import { compilePackageConfigSchemas, productionPack } from './productionPack';
 import {
   needsYarnPack,
-  readYarnCatalogs,
+  createYarnCatalogLoader,
   resolveYarnCatalogRanges,
-  YarnCatalogs,
 } from './yarnCatalogs';
 import {
   BackstagePackage,
@@ -268,10 +267,9 @@ export async function createDistWorkspace(
 
   const isPnpm = packageManager.name() === 'pnpm';
   // Neither fast-packed packages nor the root manifest go through `yarn pack`.
-  const yarnCatalogs =
-    packageManager.name() === 'yarn' &&
-    (!options.alwaysPack || files.length > 0)
-      ? await readYarnCatalogs(targetPaths.workspaceRootDir, packageManager)
+  const catalogLoader =
+    packageManager.name() === 'yarn'
+      ? createYarnCatalogLoader(packageManager)
       : undefined;
   await moveToDistWorkspace(
     targetDir,
@@ -279,7 +277,7 @@ export async function createDistWorkspace(
     Boolean(options.alwaysPack),
     Boolean(options.enableFeatureDetection),
     isPnpm,
-    yarnCatalogs,
+    catalogLoader,
     logger,
   );
 
@@ -288,9 +286,10 @@ export async function createDistWorkspace(
     const dest = typeof file === 'string' ? file : file.dest;
     const output = resolvePath(targetDir, dest);
     await fs.copy(targetPaths.resolveWorkspaceRoot(src), output);
-    if (yarnCatalogs && output === resolvePath(targetDir, 'package.json')) {
+    if (catalogLoader && output === resolvePath(targetDir, 'package.json')) {
       const pkg = await fs.readJson(output);
-      if (resolveYarnCatalogRanges(pkg, yarnCatalogs)) {
+      await catalogLoader.load(pkg);
+      if (resolveYarnCatalogRanges(pkg, catalogLoader.catalogs)) {
         await fs.writeJson(output, pkg, { spaces: 2 });
       }
     }
@@ -408,16 +407,28 @@ async function moveToDistWorkspace(
   alwaysPack: boolean,
   enableFeatureDetection: boolean,
   isPnpm: boolean,
-  yarnCatalogs: YarnCatalogs | undefined,
+  catalogLoader: ReturnType<typeof createYarnCatalogLoader> | undefined,
   logger: { log(msg: string): void; warn(msg: string): void },
 ): Promise<void> {
-  const [fastPackPackages, slowPackPackages] = partition(
-    localPackages,
-    pkg =>
-      !alwaysPack &&
-      FAST_PACK_SCRIPTS.includes(pkg.packageJson.scripts?.prepack) &&
-      !(yarnCatalogs && needsYarnPack(pkg.packageJson, yarnCatalogs)),
-  );
+  const fastPackPackages: PackageGraphNode[] = [];
+  const slowPackPackages: PackageGraphNode[] = [];
+  for (const target of localPackages) {
+    const pkg = target.packageJson;
+    if (alwaysPack || !FAST_PACK_SCRIPTS.includes(pkg.scripts?.prepack)) {
+      slowPackPackages.push(target);
+      continue;
+    }
+    if (catalogLoader) {
+      // Match the dependency overrides applied by productionPack.
+      const manifest = { ...pkg, ...pkg.publishConfig };
+      await catalogLoader.load(manifest);
+      if (needsYarnPack(manifest, catalogLoader.catalogs)) {
+        slowPackPackages.push(target);
+        continue;
+      }
+    }
+    fastPackPackages.push(target);
+  }
 
   const configSchemas = await compilePackageConfigSchemas(fastPackPackages, {
     onSchemaError: error => logger.warn(error.message),
@@ -444,7 +455,7 @@ async function moveToDistWorkspace(
         targetDir: absoluteOutputPath,
         configSchema: configSchemas.get(target.name),
         featureDetectionProject,
-        yarnCatalogs,
+        yarnCatalogs: catalogLoader?.catalogs,
       });
     }),
   );
