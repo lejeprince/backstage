@@ -32,35 +32,22 @@ type Manifest = { name?: string } & Partial<
   Record<(typeof DEPENDENCY_FIELDS)[number], Record<string, string>>
 >;
 
-/** Share effective settings across packages without invoking Yarn for unused sections. */
-export function createYarnCatalogLoader(yarn: Pick<PackageManager, 'run'>) {
+/** Read once per dist workspace, and only if a manifest uses a catalog. */
+export function createYarnCatalogLoader(yarn: PackageManager) {
   const catalogs: YarnCatalogs = {};
-  const loaded = new Set<string>();
+  let loaded = false;
 
   async function load(pkg: Manifest) {
-    for (const field of DEPENDENCY_FIELDS) {
-      for (const spec of Object.values(pkg[field] ?? {})) {
-        if (!spec.startsWith(CATALOG_PROTOCOL)) {
-          continue;
-        }
-        const key = spec === CATALOG_PROTOCOL ? 'catalog' : 'catalogs';
-        if (loaded.has(key)) {
-          continue;
-        }
-        const chunks: Buffer[] = [];
-        await yarn.run(['config', 'get', key, '--json'], {
-          onStdout: chunk => chunks.push(chunk),
-        });
-        // Yarn prints the literal `undefined` for an absent setting.
-        const output = Buffer.concat(chunks).toString('utf8').trim();
-        const value = output === 'undefined' ? {} : JSON.parse(output);
-        if (key === 'catalog') {
-          catalogs[''] = value;
-        } else {
-          Object.assign(catalogs, value);
-        }
-        loaded.add(key);
-      }
+    if (
+      !loaded &&
+      DEPENDENCY_FIELDS.some(field =>
+        Object.values(pkg[field] ?? {}).some(spec =>
+          spec.startsWith(CATALOG_PROTOCOL),
+        ),
+      )
+    ) {
+      Object.assign(catalogs, await yarn.readCatalogs?.());
+      loaded = true;
     }
   }
 
