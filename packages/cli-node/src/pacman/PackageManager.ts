@@ -167,8 +167,9 @@ export interface PackageManager {
   supportsBackstageVersionProtocol(): Promise<boolean>;
 
   /**
-   * Reads dependency catalogs keyed by name. For `catalog:`, pnpm uses
-   * `default` and Yarn uses the empty string (distinct from `catalog:default`).
+   * Reads dependency catalogs keyed by name. Use `catalogs[''] ?? catalogs.default`
+   * for `catalog:`. Modern Yarn returns the empty-string key even when the
+   * unnamed catalog is empty, since `catalog:default` is a separate catalog.
    * Reading catalogs does not imply support for updating them.
    */
   readCatalogs?(): Promise<Record<string, Record<string, string>>>;

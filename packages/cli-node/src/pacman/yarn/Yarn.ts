@@ -267,7 +267,7 @@ export class Yarn implements PackageManager {
     };
     const catalog = await read('catalog');
     const catalogs = await read('catalogs');
-    return { ...(catalog ? { '': catalog } : {}), ...catalogs };
+    return { ...catalogs, '': catalog ?? {} };
   }
 
   /** {@inheritDoc PackageManager.getCommandHint} */

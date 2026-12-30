@@ -108,7 +108,15 @@ describe('Yarn', () => {
     mockRunOutput
       .mockResolvedValueOnce('undefined')
       .mockResolvedValueOnce('undefined');
-    await expect(berry.readCatalogs()).resolves.toEqual({});
+    await expect(berry.readCatalogs()).resolves.toEqual({ '': {} });
+
+    mockRunOutput
+      .mockResolvedValueOnce('undefined')
+      .mockResolvedValueOnce('{"default":{"react":"^19"}}');
+    await expect(berry.readCatalogs()).resolves.toEqual({
+      '': {},
+      default: { react: '^19' },
+    });
   });
 
   it('should only detect the version when it is needed, and retry after a failure', async () => {
