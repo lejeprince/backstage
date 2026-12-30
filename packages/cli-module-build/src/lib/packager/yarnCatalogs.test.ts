@@ -108,6 +108,13 @@ describe('yarnCatalogs', () => {
     expect(() => resolveYarnCatalogRanges(missing, catalogs)).toThrow(
       "Unable to resolve 'missing@catalog:' in pkg, the unnamed catalog has no entry for it",
     );
+    const inherited = {
+      name: 'pkg',
+      dependencies: { constructor: 'catalog:' },
+    };
+    expect(() => resolveYarnCatalogRanges(inherited, { '': {} })).toThrow(
+      'the unnamed catalog has no entry for it',
+    );
     const local = { name: 'pkg', dependencies: { foo: 'catalog:local' } };
     expect(() =>
       resolveYarnCatalogRanges(local, {

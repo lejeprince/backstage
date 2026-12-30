@@ -99,7 +99,11 @@ export function resolveYarnCatalogRanges(
       const where = `'${name}@${spec}' in ${
         packageJson.name ?? 'package.json'
       }`;
-      const range = catalogs[catalogName]?.[name];
+      const catalog = Object.hasOwn(catalogs, catalogName)
+        ? catalogs[catalogName]
+        : undefined;
+      const range =
+        catalog && Object.hasOwn(catalog, name) ? catalog[name] : undefined;
       if (!range) {
         throw new Error(
           `Unable to resolve ${where}, the ${catalogLabel} catalog has no entry for it`,
