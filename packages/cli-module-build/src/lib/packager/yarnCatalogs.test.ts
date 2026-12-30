@@ -19,6 +19,7 @@ import { readYarnCatalogs, resolveYarnCatalogRanges } from './yarnCatalogs';
 
 describe('yarnCatalogs', () => {
   const mockDir = createMockDirectory();
+  const yarn = { run: jest.fn() };
 
   beforeEach(() => {
     mockDir.clear();
@@ -27,7 +28,7 @@ describe('yarnCatalogs', () => {
   it('propagates read errors other than a missing config file', async () => {
     mockDir.setContent({ 'not-a-directory': '' });
     await expect(
-      readYarnCatalogs(mockDir.resolve('not-a-directory')),
+      readYarnCatalogs(mockDir.resolve('not-a-directory'), yarn),
     ).rejects.toMatchObject({ code: 'ENOTDIR' });
   });
 
@@ -39,7 +40,7 @@ describe('yarnCatalogs', () => {
       name: 'pkg',
       dependencies: { react: 'catalog:', foo: 'catalog:' },
     };
-    resolveYarnCatalogRanges(pkg, await readYarnCatalogs(mockDir.path));
+    resolveYarnCatalogRanges(pkg, await readYarnCatalogs(mockDir.path, yarn));
     expect(pkg.dependencies).toEqual({ react: '18', foo: '1.10' });
   });
 
@@ -53,12 +54,12 @@ describe('yarnCatalogs', () => {
       dependencies: { react: 'catalog:' },
       devDependencies: { react: 'catalog:default' },
     };
-    resolveYarnCatalogRanges(pkg, await readYarnCatalogs(mockDir.path));
+    resolveYarnCatalogRanges(pkg, await readYarnCatalogs(mockDir.path, yarn));
     expect(pkg.dependencies.react).toBe('^18');
     expect(pkg.devDependencies.react).toBe('^19');
 
     mockDir.setContent({ '.yarnrc.yml': 'catalog:\n  react: ^18\n' });
-    const catalogs = await readYarnCatalogs(mockDir.path);
+    const catalogs = await readYarnCatalogs(mockDir.path, yarn);
     expect(() =>
       resolveYarnCatalogRanges(
         { dependencies: { react: 'catalog:default' } },
@@ -68,7 +69,7 @@ describe('yarnCatalogs', () => {
   });
 
   it('reads the default and named catalogs, and resolves ranges from them', async () => {
-    await expect(readYarnCatalogs(mockDir.path)).resolves.toEqual({});
+    await expect(readYarnCatalogs(mockDir.path, yarn)).resolves.toEqual({});
 
     mockDir.setContent({
       '.yarnrc.yml': [
@@ -82,7 +83,7 @@ describe('yarnCatalogs', () => {
         '',
       ].join('\n'),
     });
-    const catalogs = await readYarnCatalogs(mockDir.path);
+    const catalogs = await readYarnCatalogs(mockDir.path, yarn);
     expect(catalogs).toEqual({
       '': { '@remixicon/react': '>=4.6.0 <4.9.0', react: '^18.0.0' },
       testing: { '@testing-library/react': '^16.0.0' },

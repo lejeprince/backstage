@@ -15,6 +15,7 @@
  */
 
 import { readFile } from 'node:fs/promises';
+import * as tar from 'tar';
 import { createMockDirectory } from '@backstage/backend-test-utils';
 import { overrideTargetPaths } from '@backstage/cli-common/testUtils';
 import { PackageGraph } from '@backstage/cli-node';
@@ -74,6 +75,85 @@ describe('createDistWorkspace', () => {
       devDependencies: { typescript: '^5.9.0' },
     });
     expect(await readFile(mockDir.resolve('package.json'), 'utf8')).toBe(root);
+  });
+
+  it('uses Yarn’s expanded ranges for variables and fallbacks', async () => {
+    mockDir.setContent({
+      'package.json': JSON.stringify({
+        dependencies: { react: 'catalog:', foo: 'catalog:tools' },
+      }),
+      'yarn.lock': '',
+      '.yarnrc.yml':
+        'catalog:\n  react: ${REACT_VERSION}\ncatalogs:\n  tools:\n    foo: ${FOO_VERSION:-1.10}\n',
+      dist: {},
+    });
+    mockPackageManager('yarn', 'yarn.lock');
+    const manager = await detectPackageManager();
+    manager.run = jest.fn<
+      ReturnType<PackageManager['run']>,
+      Parameters<PackageManager['run']>
+    >(async (args, options) => {
+      const value =
+        args[2] === 'catalog' ? { react: '^18' } : { tools: { foo: '1.10' } };
+      options?.onStdout?.(Buffer.from(JSON.stringify(value)));
+    });
+    await createDistWorkspace([], { targetDir: mockDir.resolve('dist') });
+    for (const key of ['catalog', 'catalogs']) {
+      expect(manager.run).toHaveBeenCalledWith(
+        ['config', 'get', key, '--json'],
+        expect.anything(),
+      );
+    }
+    const manifest = await readFile(
+      mockDir.resolve('dist/package.json'),
+      'utf8',
+    );
+    expect(JSON.parse(manifest).dependencies).toEqual({
+      react: '^18',
+      foo: '1.10',
+    });
+  });
+
+  it('lets Yarn bind catalog file paths to the root for nested packages', async () => {
+    const pkg = {
+      name: 'backend',
+      version: '1.0.0',
+      dependencies: { foo: 'catalog:local' },
+    };
+    const bound = 'file:./vendor/foo.tgz::locator=root%40workspace%3A.';
+    mockDir.setContent({
+      'package.json': '{"name":"root"}',
+      'yarn.lock': '',
+      '.yarnrc.yml': 'catalogs:\n  local:\n    foo: file:./vendor/foo.tgz\n',
+      packages: { backend: { 'package.json': JSON.stringify(pkg) } },
+      package: {
+        'package.json': JSON.stringify({
+          ...pkg,
+          dependencies: { foo: bound },
+        }),
+      },
+      dist: {},
+    });
+    const dir = mockDir.resolve('packages/backend');
+    jest
+      .mocked(PackageGraph.listTargetPackages)
+      .mockResolvedValue([{ dir, packageJson: pkg }]);
+    mockPackageManager('yarn', 'yarn.lock');
+    const manager = await detectPackageManager();
+    manager.pack = async (file, cwd) => {
+      expect(cwd).toBe(dir);
+      await tar.create({ cwd: mockDir.path, file, gzip: true }, [
+        'package/package.json',
+      ]);
+    };
+    await createDistWorkspace(['backend'], {
+      targetDir: mockDir.resolve('dist'),
+    });
+    const manifest = await readFile(
+      mockDir.resolve('dist/packages/backend/package.json'),
+      'utf8',
+    );
+    expect(JSON.parse(manifest).dependencies.foo).toBe(bound);
   });
 
   it('copies the root files that the package manager needs', async () => {

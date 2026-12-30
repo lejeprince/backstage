@@ -17,6 +17,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve as resolvePath } from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import type { PackageManager } from '@backstage/cli-node/alpha';
 
 /** The empty name denotes `catalog:`, distinct from `catalog:default`. */
 export type YarnCatalogs = Record<string, Record<string, string>>;
@@ -36,6 +37,7 @@ const DEPENDENCY_FIELDS = [
  */
 export async function readYarnCatalogs(
   workspaceRootDir: string,
+  yarn: Pick<PackageManager, 'run'>,
 ): Promise<YarnCatalogs> {
   const rcPath = resolvePath(workspaceRootDir, '.yarnrc.yml');
   let contents: string;
@@ -54,10 +56,39 @@ export async function readYarnCatalogs(
     catalog?: Record<string, string>;
     catalogs?: Record<string, Record<string, string>>;
   };
+  // Delegate variable expansion (including nested fallbacks) to the workspace's
+  // Yarn, without starting a subprocess for ordinary version ranges.
+  for (const key of ['catalog', 'catalogs'] as const) {
+    if (data[key] && JSON.stringify(data[key]).includes('${')) {
+      const chunks: Buffer[] = [];
+      await yarn.run(['config', 'get', key, '--json'], {
+        onStdout: chunk => chunks.push(chunk),
+      });
+      data[key] = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    }
+  }
   return {
     ...(data.catalog ? { '': data.catalog } : {}),
     ...data.catalogs,
   };
+}
+
+type Manifest = { name?: string } & Partial<
+  Record<(typeof DEPENDENCY_FIELDS)[number], Record<string, string>>
+>;
+
+// Yarn binds local catalog dependencies to the root workspace's locator.
+// A plain string replacement would resolve them relative to the package.
+export function needsYarnPack(pkg: Manifest, catalogs: YarnCatalogs): boolean {
+  return DEPENDENCY_FIELDS.some(field =>
+    Object.entries(pkg[field] ?? {}).some(([name, spec]) => {
+      if (!spec.startsWith(CATALOG_PROTOCOL)) {
+        return false;
+      }
+      const range = catalogs[spec.slice(CATALOG_PROTOCOL.length)]?.[name];
+      return range && /^(file|link|portal):/.test(range);
+    }),
+  );
 }
 
 /**
@@ -67,9 +98,7 @@ export async function readYarnCatalogs(
  * installed.
  */
 export function resolveYarnCatalogRanges(
-  packageJson: { name?: string } & Partial<
-    Record<(typeof DEPENDENCY_FIELDS)[number], Record<string, string>>
-  >,
+  packageJson: Manifest,
   catalogs: YarnCatalogs,
 ): boolean {
   let changed = false;

@@ -41,6 +41,7 @@ import {
 import { readBuildOptions } from '../role';
 import { compilePackageConfigSchemas, productionPack } from './productionPack';
 import {
+  needsYarnPack,
   readYarnCatalogs,
   resolveYarnCatalogRanges,
   YarnCatalogs,
@@ -270,7 +271,7 @@ export async function createDistWorkspace(
   const yarnCatalogs =
     packageManager.name() === 'yarn' &&
     (!options.alwaysPack || files.length > 0)
-      ? await readYarnCatalogs(targetPaths.workspaceRootDir)
+      ? await readYarnCatalogs(targetPaths.workspaceRootDir, packageManager)
       : undefined;
   await moveToDistWorkspace(
     targetDir,
@@ -414,7 +415,8 @@ async function moveToDistWorkspace(
     localPackages,
     pkg =>
       !alwaysPack &&
-      FAST_PACK_SCRIPTS.includes(pkg.packageJson.scripts?.prepack),
+      FAST_PACK_SCRIPTS.includes(pkg.packageJson.scripts?.prepack) &&
+      !(yarnCatalogs && needsYarnPack(pkg.packageJson, yarnCatalogs)),
   );
 
   const configSchemas = await compilePackageConfigSchemas(fastPackPackages, {
