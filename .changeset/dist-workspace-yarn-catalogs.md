@@ -2,4 +2,4 @@
 '@backstage/cli-module-build': patch
 ---
 
-`build-workspace` now resolves `catalog:` dependencies in the root and package manifests using Yarn's effective configuration, including inherited settings and environment variable substitutions. Previously, unresolved ranges could prevent the dist workspace from installing.
+Dist workspaces created with Yarn, for example by `build-workspace` and `package bundle`, now resolve `catalog:` dependency ranges in the root and package manifests, like `yarn pack` does. Previously the ranges were left unresolved, which made installing the dist workspace fail. Catalog entries that point to local files are not supported.

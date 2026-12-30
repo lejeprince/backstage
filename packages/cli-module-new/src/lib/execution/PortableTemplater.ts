@@ -60,8 +60,7 @@ export class PortableTemplater {
 
     let defaultCatalog: Record<string, string> | undefined;
     try {
-      const catalogs = await packageManager.readCatalogs?.();
-      defaultCatalog = catalogs?.[''] ?? catalogs?.default;
+      defaultCatalog = (await packageManager.readCatalogs?.())?.default;
     } catch {
       /* ignored */
     }

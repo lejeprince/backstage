@@ -45,9 +45,9 @@ interface ProductionPackOptions {
    */
   featureDetectionProject?: Project;
   /**
-   * Yarn catalogs to resolve `catalog:` dependency ranges with.
+   * Loads the Yarn catalogs to resolve `catalog:` dependency ranges with.
    */
-  yarnCatalogs?: YarnCatalogs;
+  loadYarnCatalogs?: (pkg: object) => Promise<YarnCatalogs | undefined>;
 }
 
 type ConfigSchemaValue = Record<string, unknown>;
@@ -208,8 +208,9 @@ export async function productionPack(options: ProductionPackOptions) {
     }
   }
 
-  if (options.yarnCatalogs) {
-    resolveYarnCatalogRanges(pkg, options.yarnCatalogs);
+  const yarnCatalogs = await options.loadYarnCatalogs?.(pkg);
+  if (yarnCatalogs) {
+    resolveYarnCatalogRanges(pkg, yarnCatalogs);
   }
 
   // We remove the dependencies from package.json of packages that are marked

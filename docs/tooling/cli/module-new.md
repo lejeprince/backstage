@@ -18,11 +18,6 @@ provide options using `--option`, for example:
 yarn backstage-cli new --select frontend-plugin --option pluginId=foo
 ```
 
-When choosing dependency versions, `new` prefers `workspace:^` and `backstage:^`
-where applicable. Otherwise, it uses `catalog:` for dependencies listed in Yarn's
-unnamed catalog or pnpm's default catalog. A Yarn catalog named `default` is
-separate and does not supply versions for `catalog:`.
-
 This command is typically added as a script in the root `package.json` to be
 executed with `yarn new`. For example you may have it set up like this:
 

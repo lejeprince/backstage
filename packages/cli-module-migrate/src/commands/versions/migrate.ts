@@ -88,9 +88,7 @@ export async function migrateMovedPackages(options?: {
   );
   const packages = await PackageGraph.listTargetPackages();
   const packageManager = await detectPackageManager();
-  const catalogs = packageManager.updateCatalogs
-    ? await packageManager.readCatalogs?.()
-    : undefined;
+  const catalogs = await packageManager.readCatalogs?.();
   // A moved package that refers to a catalog gets an entry in that catalog
   const catalogUpdates = new Map<string, Map<string, string>>();
   const changedPackages = new Array<{

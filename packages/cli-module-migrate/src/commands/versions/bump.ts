@@ -126,9 +126,8 @@ export default async ({ args, info }: CliCommandContext) => {
 
   const packageManager = await detectPackageManager();
 
-  const catalogs = packageManager.updateCatalogs
-    ? await packageManager.readCatalogs?.()
-    : undefined;
+  // Catalogs are only read for package managers that support them
+  const catalogs = await packageManager.readCatalogs?.();
   // An empty name, for example from an unset variable, is rejected as well
   if (catalogFlag !== undefined) {
     if (!catalogs) {

@@ -14,46 +14,66 @@
  * limitations under the License.
  */
 
-import { Yarn } from '@backstage/cli-node/alpha';
+import { runOutput } from '@backstage/cli-common';
 import {
   createYarnCatalogLoader,
+  readYarnCatalogs,
   resolveYarnCatalogRanges,
 } from './yarnCatalogs';
 
+jest.mock('@backstage/cli-common', () => ({
+  ...jest.requireActual('@backstage/cli-common'),
+  runOutput: jest.fn(),
+}));
+
+const mockRunOutput = jest.mocked(runOutput);
+
+function mockConfig(catalog: unknown, catalogs: unknown) {
+  mockRunOutput.mockImplementation(async ([, , , key]) => {
+    const value = key === 'catalog' ? catalog : catalogs;
+    return value === undefined ? 'undefined' : JSON.stringify(value);
+  });
+}
+
 describe('yarnCatalogs', () => {
-  it('shares a single catalog read between concurrent pack workers', async () => {
-    const yarn = await Yarn.create();
-    yarn.readCatalogs = jest.fn(async () => ({ '': { foo: '^1' } }));
-    const loader = createYarnCatalogLoader(yarn);
-    const packages = ['a', 'b'].map(name => ({
-      name,
-      optionalDependencies: { foo: 'catalog:' },
-    }));
-    await Promise.all(packages.map(pkg => loader.resolvePacked(pkg)));
-    expect(yarn.readCatalogs).toHaveBeenCalledTimes(1);
-    expect(packages.map(pkg => pkg.optionalDependencies.foo)).toEqual([
-      '^1',
-      '^1',
-    ]);
+  afterEach(() => {
+    mockRunOutput.mockReset();
   });
 
-  it('distinguishes the unnamed catalog from one named default', () => {
-    const pkg = {
-      name: 'pkg',
-      dependencies: { react: 'catalog:' },
-      devDependencies: { react: 'catalog:default' },
-    };
-    resolveYarnCatalogRanges(pkg, {
-      '': { react: '^18' },
+  it('reads the effective catalogs, keeping the unnamed and default catalogs apart', async () => {
+    mockConfig({ react: '18' }, { default: { react: '^19' } });
+    await expect(readYarnCatalogs('/root')).resolves.toEqual({
+      '': { react: '18' },
       default: { react: '^19' },
     });
-    expect(pkg.dependencies.react).toBe('^18');
-    expect(pkg.devDependencies.react).toBe('^19');
+    expect(mockRunOutput).toHaveBeenCalledWith(
+      ['yarn', 'config', 'get', 'catalogs', '--json'],
+      { cwd: '/root' },
+    );
+
+    mockConfig(undefined, undefined);
+    await expect(readYarnCatalogs('/root')).resolves.toEqual({ '': {} });
+  });
+
+  it('reads catalogs once, and only for manifests that use them', async () => {
+    mockConfig({ foo: '^1' }, undefined);
+    const load = createYarnCatalogLoader('/root');
+    await expect(load({ dependencies: { foo: '^1' } })).resolves.toBe(
+      undefined,
+    );
+    expect(mockRunOutput).not.toHaveBeenCalled();
+
+    const pkg = { optionalDependencies: { foo: 'catalog:' } };
+    const [a, b] = await Promise.all([load(pkg), load(pkg)]);
+    expect(a).toEqual({ '': { foo: '^1' } });
+    expect(b).toBe(a);
+    expect(mockRunOutput).toHaveBeenCalledTimes(2);
   });
 
   it('resolves catalog ranges without changing other protocols', () => {
     const catalogs = {
       '': { '@remixicon/react': '>=4.6.0 <4.9.0', react: '^18.0.0' },
+      default: { react: '^19.0.0' },
       testing: { '@testing-library/react': '^16.0.0' },
     };
     const packageJson = {
@@ -63,10 +83,13 @@ describe('yarnCatalogs', () => {
         '@backstage/core-plugin-api': 'workspace:^',
         lodash: '^4.17.21',
       },
-      devDependencies: { '@testing-library/react': 'catalog:testing' },
+      devDependencies: {
+        '@testing-library/react': 'catalog:testing',
+        react: 'catalog:default',
+      },
       peerDependencies: { react: 'catalog:' },
     };
-    resolveYarnCatalogRanges(packageJson, catalogs);
+    expect(resolveYarnCatalogRanges(packageJson, catalogs)).toBe(true);
     expect(packageJson).toEqual({
       name: 'pkg',
       dependencies: {
@@ -74,13 +97,22 @@ describe('yarnCatalogs', () => {
         '@backstage/core-plugin-api': 'workspace:^',
         lodash: '^4.17.21',
       },
-      devDependencies: { '@testing-library/react': '^16.0.0' },
+      devDependencies: {
+        '@testing-library/react': '^16.0.0',
+        react: '^19.0.0',
+      },
       peerDependencies: { react: '^18.0.0' },
     });
 
     const missing = { name: 'pkg', dependencies: { missing: 'catalog:' } };
     expect(() => resolveYarnCatalogRanges(missing, catalogs)).toThrow(
-      "Unable to resolve 'missing@catalog:' in pkg, the unnamed catalog in .yarnrc.yml has no entry for it",
+      "Unable to resolve 'missing@catalog:' in pkg, the unnamed catalog has no entry for it",
     );
+    const local = { name: 'pkg', dependencies: { foo: 'catalog:local' } };
+    expect(() =>
+      resolveYarnCatalogRanges(local, {
+        local: { foo: 'file:./vendor/foo.tgz' },
+      }),
+    ).toThrow('local catalog ranges such as');
   });
 });

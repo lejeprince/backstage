@@ -85,40 +85,6 @@ describe('Yarn', () => {
     expect(berry.toString()).toBe('yarn');
   });
 
-  it('reads effective catalogs without conflating the unnamed and default catalogs', async () => {
-    mockRunOutput
-      .mockResolvedValueOnce('{"react":"18","foo":"1.10"}')
-      .mockResolvedValueOnce('{"default":{"react":"^19"}}');
-    await expect(berry.readCatalogs()).resolves.toEqual({
-      '': { react: '18', foo: '1.10' },
-      default: { react: '^19' },
-    });
-    for (const key of ['catalog', 'catalogs']) {
-      expect(mockRunOutput).toHaveBeenCalledWith(
-        ['yarn', 'config', 'get', key, '--json'],
-        { cwd: berryDir },
-      );
-    }
-  });
-
-  it('handles absent catalogs without querying classic Yarn', async () => {
-    mockRunOutput.mockClear();
-    await expect(classic.readCatalogs()).resolves.toEqual({});
-    expect(mockRunOutput).not.toHaveBeenCalled();
-    mockRunOutput
-      .mockResolvedValueOnce('undefined')
-      .mockResolvedValueOnce('undefined');
-    await expect(berry.readCatalogs()).resolves.toEqual({ '': {} });
-
-    mockRunOutput
-      .mockResolvedValueOnce('undefined')
-      .mockResolvedValueOnce('{"default":{"react":"^19"}}');
-    await expect(berry.readCatalogs()).resolves.toEqual({
-      '': {},
-      default: { react: '^19' },
-    });
-  });
-
   it('should only detect the version when it is needed, and retry after a failure', async () => {
     // Drop the version checks made in beforeAll, so that this test can run alone
     mockRunOutput.mockClear();

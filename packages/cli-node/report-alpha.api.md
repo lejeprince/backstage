@@ -186,7 +186,6 @@ export class Yarn implements PackageManager {
   loadLockfile(): Promise<PackageManagerLockfile>;
   parseLockfile(contents: string): Promise<PackageManagerLockfile>;
   supportsBackstageVersionProtocol(): Promise<boolean>;
-  readCatalogs(): Promise<Record<string, Record<string, string>>>;
   getCommandHint(args: string[]): string;
   toString(): string;
 }

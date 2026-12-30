@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { PackageManager } from '@backstage/cli-node/alpha';
+import { runOutput } from '@backstage/cli-common';
 
 /** The empty name denotes `catalog:`, distinct from `catalog:default`. */
 export type YarnCatalogs = Record<string, Record<string, string>>;
@@ -32,91 +32,57 @@ type Manifest = { name?: string } & Partial<
   Record<(typeof DEPENDENCY_FIELDS)[number], Record<string, string>>
 >;
 
-/** Read once per dist workspace, and only if a manifest uses a catalog. */
-export function createYarnCatalogLoader(yarn: PackageManager) {
-  const catalogs: YarnCatalogs = {};
-  let loading: Promise<void> | undefined;
-  let rootLocator: Promise<string> | undefined;
-
-  async function load(pkg: Manifest) {
-    if (
-      DEPENDENCY_FIELDS.some(field =>
-        Object.values(pkg[field] ?? {}).some(spec =>
-          spec.startsWith(CATALOG_PROTOCOL),
-        ),
-      )
-    ) {
-      loading ??= read();
-      await loading;
-    }
-  }
-
-  async function read() {
-    Object.assign(catalogs, await yarn.readCatalogs?.());
-  }
-
-  async function readRootLocator() {
-    // Unnamed workspaces have a generated name recorded in yarn.lock.
-    const lockfile = await yarn.loadLockfile();
-    for (const name of lockfile.keys()) {
-      if (lockfile.get(name)?.some(entry => entry.range === 'workspace:.')) {
-        return encodeURIComponent(`${name}@workspace:.`);
-      }
-    }
-    throw new Error('No root workspace found in yarn.lock');
-  }
-
-  async function resolvePacked(pkg: Manifest) {
-    await load(pkg);
-    const locator = needsYarnPack(pkg, catalogs)
-      ? await (rootLocator ??= readRootLocator())
-      : undefined;
-    return resolveYarnCatalogRanges(pkg, catalogs, locator);
-  }
-
-  return { catalogs, load, resolvePacked };
+/**
+ * Reads the catalogs from Yarn's effective configuration, which takes care of
+ * inherited rc files and environment variable substitution.
+ */
+export async function readYarnCatalogs(
+  workspaceRootDir: string,
+): Promise<YarnCatalogs> {
+  const read = async (key: string) => {
+    const output = await runOutput(['yarn', 'config', 'get', key, '--json'], {
+      cwd: workspaceRootDir,
+    });
+    // Yarn prints the literal `undefined` for an absent setting
+    return output === 'undefined' ? undefined : JSON.parse(output);
+  };
+  const [catalog, catalogs] = await Promise.all([
+    read('catalog'),
+    read('catalogs'),
+  ]);
+  return { ...catalogs, '': catalog ?? {} };
 }
 
-function needsRootLocator(range: string): boolean {
-  if (range.includes('::')) {
-    return false;
-  }
-  if (range.startsWith('patch:')) {
-    // Only relative patch files need binding, not builtins or ~/ paths.
-    const paths = range.split('#')[1];
-    return (
-      paths
-        ?.split('&')
-        .some(path => !/^(?:optional!|~)*(?:builtin<|\/)/.test(path)) ?? false
+/** Reads the catalogs at most once, and only if a manifest uses them. */
+export function createYarnCatalogLoader(workspaceRootDir: string) {
+  let loading: Promise<YarnCatalogs> | undefined;
+  return async (pkg: Manifest): Promise<YarnCatalogs | undefined> => {
+    const usesCatalogs = DEPENDENCY_FIELDS.some(field =>
+      Object.values(pkg[field] ?? {}).some(spec =>
+        spec.startsWith(CATALOG_PROTOCOL),
+      ),
     );
-  }
-  return /^(?:(?:file|link|portal):|\.{1,2}\/)/.test(range);
+    if (!usesCatalogs) {
+      return undefined;
+    }
+    loading ??= readYarnCatalogs(workspaceRootDir);
+    return loading;
+  };
 }
 
-// Yarn binds local catalog dependencies to the root workspace's locator.
-// A plain string replacement would resolve them relative to the package.
-export function needsYarnPack(pkg: Manifest, catalogs: YarnCatalogs): boolean {
-  return DEPENDENCY_FIELDS.some(field =>
-    Object.entries(pkg[field] ?? {}).some(([name, spec]) => {
-      if (!spec.startsWith(CATALOG_PROTOCOL)) {
-        return false;
-      }
-      const range = catalogs[spec.slice(CATALOG_PROTOCOL.length)]?.[name];
-      return range && needsRootLocator(range);
-    }),
-  );
-}
+// Yarn binds these to the root workspace when packing, which a plain
+// replacement can't reproduce.
+const LOCAL_RANGE_PATTERN = /^(?:file:|link:|portal:|patch:|\.{1,2}\/)/;
 
 /**
  * Replaces `catalog:` ranges in a package.json object with the ranges from the
  * catalogs, as `yarn pack` does. A dist workspace doesn't carry the catalogs
  * of the source workspace, so the ranges must be resolved before it's
- * installed.
+ * installed. Returns whether anything was replaced.
  */
 export function resolveYarnCatalogRanges(
   packageJson: Manifest,
   catalogs: YarnCatalogs,
-  rootLocator?: string,
 ): boolean {
   let changed = false;
   for (const field of DEPENDENCY_FIELDS) {
@@ -129,22 +95,22 @@ export function resolveYarnCatalogRanges(
         continue;
       }
       const catalogName = spec.slice(CATALOG_PROTOCOL.length);
+      const catalogLabel = catalogName ? `'${catalogName}'` : 'unnamed';
+      const where = `'${name}@${spec}' in ${
+        packageJson.name ?? 'package.json'
+      }`;
       const range = catalogs[catalogName]?.[name];
       if (!range) {
         throw new Error(
-          `Unable to resolve '${name}@${spec}' in ${
-            packageJson.name ?? 'package.json'
-          }, the ${
-            catalogName ? `'${catalogName}'` : 'unnamed'
-          } catalog in .yarnrc.yml has no entry for it`,
+          `Unable to resolve ${where}, the ${catalogLabel} catalog has no entry for it`,
         );
       }
-      if (rootLocator && needsRootLocator(range)) {
-        const descriptor = range.startsWith('.') ? `file:${range}` : range;
-        deps[name] = `${descriptor}::locator=${rootLocator}`;
-      } else {
-        deps[name] = range;
+      if (LOCAL_RANGE_PATTERN.test(range)) {
+        throw new Error(
+          `Unable to resolve ${where}, local catalog ranges such as '${range}' are not supported in dist workspaces`,
+        );
       }
+      deps[name] = range;
       changed = true;
     }
   }

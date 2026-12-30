@@ -41,7 +41,6 @@ import {
 import { readBuildOptions } from '../role';
 import { compilePackageConfigSchemas, productionPack } from './productionPack';
 import {
-  needsYarnPack,
   createYarnCatalogLoader,
   resolveYarnCatalogRanges,
 } from './yarnCatalogs';
@@ -266,10 +265,12 @@ export async function createDistWorkspace(
   }
 
   const isPnpm = packageManager.name() === 'pnpm';
-  // Neither fast-packed packages nor the root manifest go through `yarn pack`.
-  const catalogLoader =
+  // `yarn pack` resolves `catalog:` ranges, but the fast pack flow and the
+  // copied root manifest have to do it themselves. A pnpm dist workspace
+  // instead gets a copy of the catalogs.
+  const loadYarnCatalogs =
     packageManager.name() === 'yarn'
-      ? createYarnCatalogLoader(packageManager)
+      ? createYarnCatalogLoader(targetPaths.workspaceRootDir)
       : undefined;
   await moveToDistWorkspace(
     targetDir,
@@ -277,7 +278,7 @@ export async function createDistWorkspace(
     Boolean(options.alwaysPack),
     Boolean(options.enableFeatureDetection),
     isPnpm,
-    catalogLoader,
+    loadYarnCatalogs,
     logger,
   );
 
@@ -286,10 +287,10 @@ export async function createDistWorkspace(
     const dest = typeof file === 'string' ? file : file.dest;
     const output = resolvePath(targetDir, dest);
     await fs.copy(targetPaths.resolveWorkspaceRoot(src), output);
-    if (catalogLoader && output === resolvePath(targetDir, 'package.json')) {
+    if (loadYarnCatalogs && output === resolvePath(targetDir, 'package.json')) {
       const pkg = await fs.readJson(output);
-      await catalogLoader.load(pkg);
-      if (resolveYarnCatalogRanges(pkg, catalogLoader.catalogs)) {
+      const catalogs = await loadYarnCatalogs(pkg);
+      if (catalogs && resolveYarnCatalogRanges(pkg, catalogs)) {
         await fs.writeJson(output, pkg, { spaces: 2 });
       }
     }
@@ -407,28 +408,15 @@ async function moveToDistWorkspace(
   alwaysPack: boolean,
   enableFeatureDetection: boolean,
   isPnpm: boolean,
-  catalogLoader: ReturnType<typeof createYarnCatalogLoader> | undefined,
+  loadYarnCatalogs: ReturnType<typeof createYarnCatalogLoader> | undefined,
   logger: { log(msg: string): void; warn(msg: string): void },
 ): Promise<void> {
-  const fastPackPackages: PackageGraphNode[] = [];
-  const slowPackPackages: PackageGraphNode[] = [];
-  for (const target of localPackages) {
-    const pkg = target.packageJson;
-    if (alwaysPack || !FAST_PACK_SCRIPTS.includes(pkg.scripts?.prepack)) {
-      slowPackPackages.push(target);
-      continue;
-    }
-    if (catalogLoader) {
-      // Match the dependency overrides applied by productionPack.
-      const manifest = { ...pkg, ...pkg.publishConfig };
-      await catalogLoader.load(manifest);
-      if (needsYarnPack(manifest, catalogLoader.catalogs)) {
-        slowPackPackages.push(target);
-        continue;
-      }
-    }
-    fastPackPackages.push(target);
-  }
+  const [fastPackPackages, slowPackPackages] = partition(
+    localPackages,
+    pkg =>
+      !alwaysPack &&
+      FAST_PACK_SCRIPTS.includes(pkg.packageJson.scripts?.prepack),
+  );
 
   const configSchemas = await compilePackageConfigSchemas(fastPackPackages, {
     onSchemaError: error => logger.warn(error.message),
@@ -455,7 +443,7 @@ async function moveToDistWorkspace(
         targetDir: absoluteOutputPath,
         configSchema: configSchemas.get(target.name),
         featureDetectionProject,
-        yarnCatalogs: catalogLoader?.catalogs,
+        loadYarnCatalogs,
       });
     }),
   );
@@ -500,14 +488,6 @@ async function moveToDistWorkspace(
           spaces: 2,
         },
       );
-    } else if (catalogLoader) {
-      // Yarn can leave catalog references in optionalDependencies. Preserve
-      // any ranges that the pack command has already resolved.
-      const path = resolvePath(absoluteOutputPath, 'package.json');
-      const manifest = await fs.readJson(path);
-      if (await catalogLoader.resolvePacked(manifest)) {
-        await fs.writeJson(path, manifest, { spaces: 2 });
-      }
     } else if (isPnpm) {
       // pnpm pack replaces workspace and catalog ranges with versions, which
       // no longer match the lockfile. pnpm would also look the versions of
