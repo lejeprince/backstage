@@ -500,6 +500,14 @@ async function moveToDistWorkspace(
           spaces: 2,
         },
       );
+    } else if (catalogLoader) {
+      // Yarn can leave catalog references in optionalDependencies. Preserve
+      // any ranges that the pack command has already resolved.
+      const path = resolvePath(absoluteOutputPath, 'package.json');
+      const manifest = await fs.readJson(path);
+      if (await catalogLoader.resolvePacked(manifest)) {
+        await fs.writeJson(path, manifest, { spaces: 2 });
+      }
     } else if (isPnpm) {
       // pnpm pack replaces workspace and catalog ranges with versions, which
       // no longer match the lockfile. pnpm would also look the versions of

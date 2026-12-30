@@ -14,9 +14,29 @@
  * limitations under the License.
  */
 
-import { resolveYarnCatalogRanges } from './yarnCatalogs';
+import { Yarn } from '@backstage/cli-node/alpha';
+import {
+  createYarnCatalogLoader,
+  resolveYarnCatalogRanges,
+} from './yarnCatalogs';
 
 describe('yarnCatalogs', () => {
+  it('shares a single catalog read between concurrent pack workers', async () => {
+    const yarn = await Yarn.create();
+    yarn.readCatalogs = jest.fn(async () => ({ '': { foo: '^1' } }));
+    const loader = createYarnCatalogLoader(yarn);
+    const packages = ['a', 'b'].map(name => ({
+      name,
+      optionalDependencies: { foo: 'catalog:' },
+    }));
+    await Promise.all(packages.map(pkg => loader.resolvePacked(pkg)));
+    expect(yarn.readCatalogs).toHaveBeenCalledTimes(1);
+    expect(packages.map(pkg => pkg.optionalDependencies.foo)).toEqual([
+      '^1',
+      '^1',
+    ]);
+  });
+
   it('distinguishes the unnamed catalog from one named default', () => {
     const pkg = {
       name: 'pkg',

@@ -35,23 +35,62 @@ type Manifest = { name?: string } & Partial<
 /** Read once per dist workspace, and only if a manifest uses a catalog. */
 export function createYarnCatalogLoader(yarn: PackageManager) {
   const catalogs: YarnCatalogs = {};
-  let loaded = false;
+  let loading: Promise<void> | undefined;
+  let rootLocator: Promise<string> | undefined;
 
   async function load(pkg: Manifest) {
     if (
-      !loaded &&
       DEPENDENCY_FIELDS.some(field =>
         Object.values(pkg[field] ?? {}).some(spec =>
           spec.startsWith(CATALOG_PROTOCOL),
         ),
       )
     ) {
-      Object.assign(catalogs, await yarn.readCatalogs?.());
-      loaded = true;
+      loading ??= read();
+      await loading;
     }
   }
 
-  return { catalogs, load };
+  async function read() {
+    Object.assign(catalogs, await yarn.readCatalogs?.());
+  }
+
+  async function readRootLocator() {
+    // Unnamed workspaces have a generated name recorded in yarn.lock.
+    const lockfile = await yarn.loadLockfile();
+    for (const name of lockfile.keys()) {
+      if (lockfile.get(name)?.some(entry => entry.range === 'workspace:.')) {
+        return encodeURIComponent(`${name}@workspace:.`);
+      }
+    }
+    throw new Error('No root workspace found in yarn.lock');
+  }
+
+  async function resolvePacked(pkg: Manifest) {
+    await load(pkg);
+    const locator = needsYarnPack(pkg, catalogs)
+      ? await (rootLocator ??= readRootLocator())
+      : undefined;
+    return resolveYarnCatalogRanges(pkg, catalogs, locator);
+  }
+
+  return { catalogs, load, resolvePacked };
+}
+
+function needsRootLocator(range: string): boolean {
+  if (range.includes('::')) {
+    return false;
+  }
+  if (range.startsWith('patch:')) {
+    // Only relative patch files need binding, not builtins or ~/ paths.
+    const paths = range.split('#')[1];
+    return (
+      paths
+        ?.split('&')
+        .some(path => !/^(?:optional!|~)*(?:builtin<|\/)/.test(path)) ?? false
+    );
+  }
+  return /^(?:(?:file|link|portal):|\.{1,2}\/)/.test(range);
 }
 
 // Yarn binds local catalog dependencies to the root workspace's locator.
@@ -63,7 +102,7 @@ export function needsYarnPack(pkg: Manifest, catalogs: YarnCatalogs): boolean {
         return false;
       }
       const range = catalogs[spec.slice(CATALOG_PROTOCOL.length)]?.[name];
-      return range && /^(file|link|portal):/.test(range);
+      return range && needsRootLocator(range);
     }),
   );
 }
@@ -77,6 +116,7 @@ export function needsYarnPack(pkg: Manifest, catalogs: YarnCatalogs): boolean {
 export function resolveYarnCatalogRanges(
   packageJson: Manifest,
   catalogs: YarnCatalogs,
+  rootLocator?: string,
 ): boolean {
   let changed = false;
   for (const field of DEPENDENCY_FIELDS) {
@@ -99,7 +139,12 @@ export function resolveYarnCatalogRanges(
           } catalog in .yarnrc.yml has no entry for it`,
         );
       }
-      deps[name] = range;
+      if (rootLocator && needsRootLocator(range)) {
+        const descriptor = range.startsWith('.') ? `file:${range}` : range;
+        deps[name] = `${descriptor}::locator=${rootLocator}`;
+      } else {
+        deps[name] = range;
+      }
       changed = true;
     }
   }
