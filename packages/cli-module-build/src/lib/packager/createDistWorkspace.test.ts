@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import fs from 'fs-extra';
+import { readFile } from 'node:fs/promises';
 import { createMockDirectory } from '@backstage/backend-test-utils';
 import { overrideTargetPaths } from '@backstage/cli-common/testUtils';
 import { PackageGraph } from '@backstage/cli-node';
@@ -66,12 +66,14 @@ describe('createDistWorkspace', () => {
       targetDir: mockDir.resolve('dist'),
       alwaysPack: true,
     });
-    expect(await fs.readJson(mockDir.resolve('dist/package.json'))).toEqual({
+    const manifest = await readFile(
+      mockDir.resolve('dist/package.json'),
+      'utf8',
+    );
+    expect(JSON.parse(manifest)).toEqual({
       devDependencies: { typescript: '^5.9.0' },
     });
-    expect(await fs.readFile(mockDir.resolve('package.json'), 'utf8')).toBe(
-      root,
-    );
+    expect(await readFile(mockDir.resolve('package.json'), 'utf8')).toBe(root);
   });
 
   it('copies the root files that the package manager needs', async () => {

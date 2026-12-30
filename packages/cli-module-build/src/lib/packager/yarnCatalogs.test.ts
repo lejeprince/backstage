@@ -24,6 +24,13 @@ describe('yarnCatalogs', () => {
     mockDir.clear();
   });
 
+  it('propagates read errors other than a missing config file', async () => {
+    mockDir.setContent({ 'not-a-directory': '' });
+    await expect(
+      readYarnCatalogs(mockDir.resolve('not-a-directory')),
+    ).rejects.toMatchObject({ code: 'ENOTDIR' });
+  });
+
   it('preserves unquoted version ranges as written', async () => {
     mockDir.setContent({
       '.yarnrc.yml': 'catalog:\n  react: 18\n  foo: 1.10\n',

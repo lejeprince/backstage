@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import fs from 'fs-extra';
+import { readFile } from 'node:fs/promises';
 import { resolve as resolvePath } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 
@@ -38,11 +38,17 @@ export async function readYarnCatalogs(
   workspaceRootDir: string,
 ): Promise<YarnCatalogs> {
   const rcPath = resolvePath(workspaceRootDir, '.yarnrc.yml');
-  if (!(await fs.pathExists(rcPath))) {
-    return {};
+  let contents: string;
+  try {
+    contents = await readFile(rcPath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return {};
+    }
+    throw error;
   }
   // Like Yarn, preserve unquoted ranges such as 1.10 as strings.
-  const data = (parseYaml(await fs.readFile(rcPath, 'utf8'), {
+  const data = (parseYaml(contents, {
     schema: 'failsafe',
   }) ?? {}) as {
     catalog?: Record<string, string>;
