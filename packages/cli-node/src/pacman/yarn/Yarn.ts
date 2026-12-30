@@ -250,6 +250,26 @@ export class Yarn implements PackageManager {
     return hasBackstageYarnPlugin(this.workspaceRootDir);
   }
 
+  /**
+   * Reads Yarn's effective catalogs. The empty key represents `catalog:`,
+   * which is distinct from a named `catalog:default` in Yarn.
+   */
+  async readCatalogs(): Promise<Record<string, Record<string, string>>> {
+    if ((await this.yarnVersion()).codename === 'classic') {
+      return {};
+    }
+    const read = async (key: string) => {
+      const output = await runOutput(['yarn', 'config', 'get', key, '--json'], {
+        cwd: this.workspaceRootDir,
+      });
+      // Yarn prints the literal `undefined` for an absent setting.
+      return output === 'undefined' ? undefined : JSON.parse(output);
+    };
+    const catalog = await read('catalog');
+    const catalogs = await read('catalogs');
+    return { ...(catalog ? { '': catalog } : {}), ...catalogs };
+  }
+
   /** {@inheritDoc PackageManager.getCommandHint} */
   getCommandHint(args: string[]): string {
     return ['yarn', ...args].join(' ');

@@ -60,7 +60,9 @@ export class PortableTemplater {
 
     let defaultCatalog: Record<string, string> | undefined;
     try {
-      defaultCatalog = (await packageManager.readCatalogs?.())?.default;
+      if (packageManager.name() === 'pnpm') {
+        defaultCatalog = (await packageManager.readCatalogs?.())?.default;
+      }
     } catch {
       /* ignored */
     }

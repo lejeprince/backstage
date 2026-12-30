@@ -167,9 +167,9 @@ export interface PackageManager {
   supportsBackstageVersionProtocol(): Promise<boolean>;
 
   /**
-   * Reads the dependency catalogs of the workspace, keyed by catalog name. The
-   * default catalog, which `catalog:` refers to, is named `default`. Only
-   * implemented by package managers that support catalogs.
+   * Reads dependency catalogs keyed by name. For `catalog:`, pnpm uses
+   * `default` and Yarn uses the empty string (distinct from `catalog:default`).
+   * Reading catalogs does not imply support for updating them.
    */
   readCatalogs?(): Promise<Record<string, Record<string, string>>>;
 
@@ -185,7 +185,7 @@ export interface PackageManager {
    * Sets dependency versions in existing catalogs of the workspace, keyed by
    * the catalog names from {@link PackageManager.readCatalogs}. All catalogs
    * are written at once, and nothing is written when one of them does not
-   * exist. Only implemented by package managers that support catalogs.
+   * exist. Only implemented by package managers that support catalog updates.
    */
   updateCatalogs?(
     updates: Record<string, Record<string, string>>,
