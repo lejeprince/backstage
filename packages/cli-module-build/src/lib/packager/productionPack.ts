@@ -208,11 +208,6 @@ export async function productionPack(options: ProductionPackOptions) {
     }
   }
 
-  const yarnCatalogs = await options.loadYarnCatalogs?.(pkg);
-  if (yarnCatalogs) {
-    resolveYarnCatalogRanges(pkg, yarnCatalogs);
-  }
-
   // We remove the dependencies from package.json of packages that are marked
   // as bundled, so that yarn doesn't try to install them.
   if (pkg.bundled) {
@@ -220,6 +215,11 @@ export async function productionPack(options: ProductionPackOptions) {
     delete pkg.devDependencies;
     delete pkg.peerDependencies;
     delete pkg.optionalDependencies;
+  }
+
+  const yarnCatalogs = await options.loadYarnCatalogs?.(pkg);
+  if (yarnCatalogs) {
+    resolveYarnCatalogRanges(pkg, yarnCatalogs);
   }
 
   const sourceConfigSchemaPath = getTypeScriptConfigSchemaPath(pkg);
