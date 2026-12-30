@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import fs from 'fs-extra';
 import { createMockDirectory } from '@backstage/backend-test-utils';
 import { overrideTargetPaths } from '@backstage/cli-common/testUtils';
 import { PackageGraph } from '@backstage/cli-node';
@@ -48,6 +49,29 @@ describe('createDistWorkspace', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('resolves root catalog dependencies even when all packages use yarn pack', async () => {
+    const root = JSON.stringify({
+      devDependencies: { typescript: 'catalog:' },
+    });
+    mockDir.setContent({
+      'package.json': root,
+      'yarn.lock': '# yarn',
+      '.yarnrc.yml': 'catalog:\n  typescript: ^5.9.0\n',
+      dist: {},
+    });
+    mockPackageManager('yarn', 'yarn.lock');
+    await createDistWorkspace([], {
+      targetDir: mockDir.resolve('dist'),
+      alwaysPack: true,
+    });
+    expect(await fs.readJson(mockDir.resolve('dist/package.json'))).toEqual({
+      devDependencies: { typescript: '^5.9.0' },
+    });
+    expect(await fs.readFile(mockDir.resolve('package.json'), 'utf8')).toBe(
+      root,
+    );
   });
 
   it('copies the root files that the package manager needs', async () => {

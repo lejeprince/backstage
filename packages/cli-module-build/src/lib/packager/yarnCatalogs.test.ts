@@ -24,6 +24,42 @@ describe('yarnCatalogs', () => {
     mockDir.clear();
   });
 
+  it('preserves unquoted version ranges as written', async () => {
+    mockDir.setContent({
+      '.yarnrc.yml': 'catalog:\n  react: 18\n  foo: 1.10\n',
+    });
+    const pkg = {
+      name: 'pkg',
+      dependencies: { react: 'catalog:', foo: 'catalog:' },
+    };
+    resolveYarnCatalogRanges(pkg, await readYarnCatalogs(mockDir.path));
+    expect(pkg.dependencies).toEqual({ react: '18', foo: '1.10' });
+  });
+
+  it('distinguishes the unnamed catalog from one named default', async () => {
+    mockDir.setContent({
+      '.yarnrc.yml':
+        'catalog:\n  react: ^18\ncatalogs:\n  default:\n    react: ^19\n',
+    });
+    const pkg = {
+      name: 'pkg',
+      dependencies: { react: 'catalog:' },
+      devDependencies: { react: 'catalog:default' },
+    };
+    resolveYarnCatalogRanges(pkg, await readYarnCatalogs(mockDir.path));
+    expect(pkg.dependencies.react).toBe('^18');
+    expect(pkg.devDependencies.react).toBe('^19');
+
+    mockDir.setContent({ '.yarnrc.yml': 'catalog:\n  react: ^18\n' });
+    const catalogs = await readYarnCatalogs(mockDir.path);
+    expect(() =>
+      resolveYarnCatalogRanges(
+        { dependencies: { react: 'catalog:default' } },
+        catalogs,
+      ),
+    ).toThrow('react@catalog:default');
+  });
+
   it('reads the default and named catalogs, and resolves ranges from them', async () => {
     await expect(readYarnCatalogs(mockDir.path)).resolves.toEqual({});
 
@@ -41,7 +77,7 @@ describe('yarnCatalogs', () => {
     });
     const catalogs = await readYarnCatalogs(mockDir.path);
     expect(catalogs).toEqual({
-      default: { '@remixicon/react': '>=4.6.0 <4.9.0', react: '^18.0.0' },
+      '': { '@remixicon/react': '>=4.6.0 <4.9.0', react: '^18.0.0' },
       testing: { '@testing-library/react': '^16.0.0' },
     });
 
@@ -53,7 +89,7 @@ describe('yarnCatalogs', () => {
         lodash: '^4.17.21',
       },
       devDependencies: { '@testing-library/react': 'catalog:testing' },
-      peerDependencies: { react: 'catalog:default' },
+      peerDependencies: { react: 'catalog:' },
     };
     resolveYarnCatalogRanges(packageJson, catalogs);
     expect(packageJson).toEqual({
@@ -69,7 +105,7 @@ describe('yarnCatalogs', () => {
 
     const missing = { name: 'pkg', dependencies: { missing: 'catalog:' } };
     expect(() => resolveYarnCatalogRanges(missing, catalogs)).toThrow(
-      "Unable to resolve 'missing@catalog:' in pkg, the 'default' catalog in .yarnrc.yml has no entry for it",
+      "Unable to resolve 'missing@catalog:' in pkg, the unnamed catalog in .yarnrc.yml has no entry for it",
     );
   });
 });

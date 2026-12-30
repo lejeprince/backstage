@@ -40,7 +40,11 @@ import {
 } from '../builder';
 import { readBuildOptions } from '../role';
 import { compilePackageConfigSchemas, productionPack } from './productionPack';
-import { readYarnCatalogs } from './yarnCatalogs';
+import {
+  readYarnCatalogs,
+  resolveYarnCatalogRanges,
+  YarnCatalogs,
+} from './yarnCatalogs';
 import {
   BackstagePackage,
   PackageRoles,
@@ -262,22 +266,33 @@ export async function createDistWorkspace(
   }
 
   const isPnpm = packageManager.name() === 'pnpm';
+  // Neither fast-packed packages nor the root manifest go through `yarn pack`.
+  const yarnCatalogs =
+    packageManager.name() === 'yarn' &&
+    (!options.alwaysPack || files.length > 0)
+      ? await readYarnCatalogs(targetPaths.workspaceRootDir)
+      : undefined;
   await moveToDistWorkspace(
     targetDir,
     targets,
     Boolean(options.alwaysPack),
     Boolean(options.enableFeatureDetection),
     isPnpm,
+    yarnCatalogs,
     logger,
   );
 
   for (const file of files) {
     const src = typeof file === 'string' ? file : file.src;
     const dest = typeof file === 'string' ? file : file.dest;
-    await fs.copy(
-      targetPaths.resolveWorkspaceRoot(src),
-      resolvePath(targetDir, dest),
-    );
+    const output = resolvePath(targetDir, dest);
+    await fs.copy(targetPaths.resolveWorkspaceRoot(src), output);
+    if (yarnCatalogs && output === resolvePath(targetDir, 'package.json')) {
+      const pkg = await fs.readJson(output);
+      if (resolveYarnCatalogRanges(pkg, yarnCatalogs)) {
+        await fs.writeJson(output, pkg, { spaces: 2 });
+      }
+    }
   }
 
   // With pnpm, the skeleton also gets the lockfile and the files that the
@@ -392,6 +407,7 @@ async function moveToDistWorkspace(
   alwaysPack: boolean,
   enableFeatureDetection: boolean,
   isPnpm: boolean,
+  yarnCatalogs: YarnCatalogs | undefined,
   logger: { log(msg: string): void; warn(msg: string): void },
 ): Promise<void> {
   const [fastPackPackages, slowPackPackages] = partition(
@@ -412,12 +428,6 @@ async function moveToDistWorkspace(
             role: pkg.packageJson.backstage?.role,
           })),
         )
-      : undefined;
-  // `yarn pack` resolves `catalog:` ranges, so this flow has to do it too. A
-  // pnpm dist workspace instead gets a copy of the catalogs.
-  const yarnCatalogs =
-    fastPackPackages.length > 0 && !isPnpm
-      ? await readYarnCatalogs(targetPaths.workspaceRootDir)
       : undefined;
 
   // New and improved flow where we avoid calling the pack command

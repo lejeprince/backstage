@@ -154,7 +154,7 @@ describe('productionPack', () => {
     await productionPack({
       packageDir: mockDir.resolve('package'),
       targetDir: mockDir.resolve('resolved'),
-      yarnCatalogs: { default: { '@remixicon/react': '>=4.6.0 <4.9.0' } },
+      yarnCatalogs: { '': { '@remixicon/react': '>=4.6.0 <4.9.0' } },
     });
 
     await expect(

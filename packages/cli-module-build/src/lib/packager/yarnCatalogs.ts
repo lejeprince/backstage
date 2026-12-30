@@ -18,7 +18,7 @@ import fs from 'fs-extra';
 import { resolve as resolvePath } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 
-/** Dependency catalogs keyed by name. `catalog:` refers to `default`. */
+/** The empty name denotes `catalog:`, distinct from `catalog:default`. */
 export type YarnCatalogs = Record<string, Record<string, string>>;
 
 const CATALOG_PROTOCOL = 'catalog:';
@@ -32,7 +32,7 @@ const DEPENDENCY_FIELDS = [
 
 /**
  * Reads the catalogs from `.yarnrc.yml` in the workspace root. The `catalog`
- * field is the `default` catalog, and `catalogs` holds the named ones.
+ * field is the unnamed catalog, and `catalogs` holds the named ones.
  */
 export async function readYarnCatalogs(
   workspaceRootDir: string,
@@ -41,12 +41,15 @@ export async function readYarnCatalogs(
   if (!(await fs.pathExists(rcPath))) {
     return {};
   }
-  const data = (parseYaml(await fs.readFile(rcPath, 'utf8')) ?? {}) as {
+  // Like Yarn, preserve unquoted ranges such as 1.10 as strings.
+  const data = (parseYaml(await fs.readFile(rcPath, 'utf8'), {
+    schema: 'failsafe',
+  }) ?? {}) as {
     catalog?: Record<string, string>;
     catalogs?: Record<string, Record<string, string>>;
   };
   return {
-    ...(data.catalog ? { default: data.catalog } : {}),
+    ...(data.catalog ? { '': data.catalog } : {}),
     ...data.catalogs,
   };
 }
@@ -58,13 +61,14 @@ export async function readYarnCatalogs(
  * installed.
  */
 export function resolveYarnCatalogRanges(
-  packageJson: { name?: string },
+  packageJson: { name?: string } & Partial<
+    Record<(typeof DEPENDENCY_FIELDS)[number], Record<string, string>>
+  >,
   catalogs: YarnCatalogs,
-): void {
+): boolean {
+  let changed = false;
   for (const field of DEPENDENCY_FIELDS) {
-    const deps = (packageJson as Record<string, unknown>)[field] as
-      | Record<string, string>
-      | undefined;
+    const deps = packageJson[field];
     if (!deps) {
       continue;
     }
@@ -72,14 +76,20 @@ export function resolveYarnCatalogRanges(
       if (!spec.startsWith(CATALOG_PROTOCOL)) {
         continue;
       }
-      const catalogName = spec.slice(CATALOG_PROTOCOL.length) || 'default';
+      const catalogName = spec.slice(CATALOG_PROTOCOL.length);
       const range = catalogs[catalogName]?.[name];
       if (!range) {
         throw new Error(
-          `Unable to resolve '${name}@${spec}' in ${packageJson.name}, the '${catalogName}' catalog in .yarnrc.yml has no entry for it`,
+          `Unable to resolve '${name}@${spec}' in ${
+            packageJson.name ?? 'package.json'
+          }, the ${
+            catalogName ? `'${catalogName}'` : 'unnamed'
+          } catalog in .yarnrc.yml has no entry for it`,
         );
       }
       deps[name] = range;
+      changed = true;
     }
   }
+  return changed;
 }
