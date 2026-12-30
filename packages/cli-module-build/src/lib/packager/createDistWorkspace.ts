@@ -40,6 +40,7 @@ import {
 } from '../builder';
 import { readBuildOptions } from '../role';
 import { compilePackageConfigSchemas, productionPack } from './productionPack';
+import { readYarnCatalogs } from './yarnCatalogs';
 import {
   BackstagePackage,
   PackageRoles,
@@ -412,6 +413,12 @@ async function moveToDistWorkspace(
           })),
         )
       : undefined;
+  // `yarn pack` resolves `catalog:` ranges, so this flow has to do it too. A
+  // pnpm dist workspace instead gets a copy of the catalogs.
+  const yarnCatalogs =
+    fastPackPackages.length > 0 && !isPnpm
+      ? await readYarnCatalogs(targetPaths.workspaceRootDir)
+      : undefined;
 
   // New and improved flow where we avoid calling the pack command
   await Promise.all(
@@ -425,6 +432,7 @@ async function moveToDistWorkspace(
         targetDir: absoluteOutputPath,
         configSchema: configSchemas.get(target.name),
         featureDetectionProject,
+        yarnCatalogs,
       });
     }),
   );

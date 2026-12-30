@@ -28,6 +28,7 @@ import { readEntryPoints, SCRIPT_EXTS } from '../entryPoints';
 import { getEntryPointDefaultFeatureType } from '../typeDistProject';
 import { Project } from 'ts-morph';
 import { targetPaths } from '@backstage/cli-common';
+import { resolveYarnCatalogRanges, YarnCatalogs } from './yarnCatalogs';
 
 const PKG_PATH = 'package.json';
 const PKG_BACKUP_PATH = 'package.json-prepack';
@@ -43,6 +44,10 @@ interface ProductionPackOptions {
    * Enables package feature detection using this TS-morph project.
    */
   featureDetectionProject?: Project;
+  /**
+   * Yarn catalogs to resolve `catalog:` dependency ranges with.
+   */
+  yarnCatalogs?: YarnCatalogs;
 }
 
 type ConfigSchemaValue = Record<string, unknown>;
@@ -201,6 +206,10 @@ export async function productionPack(options: ProductionPackOptions) {
     if (rootEngines) {
       pkgWithEngines.engines = derivePackageEngines(rootEngines);
     }
+  }
+
+  if (options.yarnCatalogs) {
+    resolveYarnCatalogRanges(pkg, options.yarnCatalogs);
   }
 
   // We remove the dependencies from package.json of packages that are marked
