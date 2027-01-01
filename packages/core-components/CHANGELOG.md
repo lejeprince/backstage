@@ -1,5 +1,19 @@
 # @backstage/core-components
 
+## 0.18.18-next.2
+
+### Patch Changes
+
+- 6a2570d: Deprecated `AutoLogout` and `AutoLogoutProps`. In the new frontend system, replace the component with the auth plugin's `app-root-element:auth/auto-logout` extension. Move timeout and timer settings from props or `auth.autologout` to the extension's `config`.
+- fc4ec53: Deprecated `ErrorPage` and `ErrorPageClassKey`. In the new frontend system, use `NotFoundErrorPage` from `@backstage/frontend-plugin-api` for missing pages or `ErrorDisplay` from the same package for retryable plugin errors. Pass the plugin, error, and reset callback to `ErrorDisplay`. For other status pages, compose your own page using `@backstage/ui`.
+- 474260f: Deprecated `StructuredMetadataTable`, its props and related theme class keys. See the [migration guide](https://ui.backstage.io/components/metadata-view) for switching to `MetadataView` from `@backstage/ui-devx`.
+- 4fe828d: Updated the deprecation guidance for `ItemCardGrid` to recommend `Grid` from `@backstage/ui`.
+- d35e2fc: Fixed `LogViewer` not showing text that is added to the last line of a log, which happened when a streamed log was cut off in the middle of a line or ended with a line break.
+- Updated dependencies
+  - @backstage/frontend-plugin-api@1.2.0-next.1
+  - @backstage/ui@0.20.2-next.2
+  - @backstage/core-plugin-api@1.13.2-next.1
+
 ## 0.18.18-next.1
 
 ### Patch Changes

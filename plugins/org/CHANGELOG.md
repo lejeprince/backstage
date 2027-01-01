@@ -1,5 +1,17 @@
 # @backstage/plugin-org
 
+## 0.8.3-next.2
+
+### Patch Changes
+
+- 32aeb5a: Moved setup, configuration, and customization documentation to backstage.io and trimmed package README.
+- Updated dependencies
+  - @backstage/plugin-catalog-react@4.1.1-next.2
+  - @backstage/core-components@0.18.18-next.2
+  - @backstage/frontend-plugin-api@1.2.0-next.1
+  - @backstage/ui@0.20.2-next.2
+  - @backstage/core-plugin-api@1.13.2-next.1
+
 ## 0.8.3-next.1
 
 ### Patch Changes

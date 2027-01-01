@@ -1,5 +1,18 @@
 # @backstage/plugin-notifications
 
+## 0.6.4-next.2
+
+### Patch Changes
+
+- 4fe828d: Updated layouts to use the standalone `Grid` and `GridItem` components from `@backstage/ui` with no visual changes.
+- Updated dependencies
+  - @backstage/core-components@0.18.18-next.2
+  - @backstage/frontend-plugin-api@1.2.0-next.1
+  - @backstage/ui@0.20.2-next.2
+  - @backstage/core-plugin-api@1.13.2-next.1
+  - @backstage/plugin-home-react@0.1.46-next.2
+  - @backstage/plugin-signals-react@0.0.30-next.1
+
 ## 0.6.4-next.1
 
 ### Patch Changes

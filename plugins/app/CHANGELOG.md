@@ -1,5 +1,19 @@
 # @backstage/plugin-app
 
+## 0.6.3-next.2
+
+### Patch Changes
+
+- 99da640: Translated navigation and tab labels now honor `defaultLanguageOverride` on translation tuples when English (`en`) is selected. Configured titles from older plugins continue to work.
+- Updated dependencies
+  - @backstage/core-components@0.18.18-next.2
+  - @backstage/frontend-plugin-api@1.2.0-next.1
+  - @backstage/ui@0.20.2-next.2
+  - @backstage/core-plugin-api@1.13.2-next.1
+  - @backstage/integration-react@1.3.2-next.1
+  - @backstage/plugin-app-react@0.3.2-next.1
+  - @backstage/plugin-auth-react@0.1.35-next.2
+
 ## 0.6.3-next.1
 
 ### Patch Changes

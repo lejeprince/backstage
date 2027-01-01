@@ -1,5 +1,17 @@
 # @backstage/plugin-devtools
 
+## 0.1.47-next.2
+
+### Patch Changes
+
+- Updated dependencies
+  - @backstage/core-components@0.18.18-next.2
+  - @backstage/frontend-plugin-api@1.2.0-next.1
+  - @backstage/ui@0.20.2-next.2
+  - @backstage/ui-devx@0.1.1-next.1
+  - @backstage/core-compat-api@0.6.2-next.2
+  - @backstage/core-plugin-api@1.13.2-next.1
+
 ## 0.1.47-next.1
 
 ### Patch Changes

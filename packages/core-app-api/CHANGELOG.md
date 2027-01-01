@@ -1,5 +1,14 @@
 # @backstage/core-app-api
 
+## 1.20.10-next.2
+
+### Patch Changes
+
+- Updated dependencies
+  - @backstage/frontend-plugin-api@1.2.0-next.1
+  - @backstage/ui@0.20.2-next.2
+  - @backstage/core-plugin-api@1.13.2-next.1
+
 ## 1.20.10-next.1
 
 ### Patch Changes

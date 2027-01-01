@@ -1,5 +1,11 @@
 # @backstage/config-loader
 
+## 1.11.7-next.2
+
+### Patch Changes
+
+- dbd1eea: Collected config schemas are now returned sorted by package name and path, rather than in the order the concurrent package traversal happened to finish. This makes the order of entries in outputs derived from them, such as the `.config-schema.json` file in app bundles, stable between builds.
+
 ## 1.11.7-next.1
 
 ### Patch Changes

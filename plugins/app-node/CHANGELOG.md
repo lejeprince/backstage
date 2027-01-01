@@ -1,5 +1,13 @@
 # @backstage/plugin-app-node
 
+## 0.1.53-next.1
+
+### Patch Changes
+
+- bff1c7a: Added `resolveAppPackagePath`, which resolves a path in the app package that the backend serves. If the regular lookup with `resolvePackagePath` can't find the app package, it's looked up in the root `node_modules` directory. This finds the app package when the backend's dependencies are installed outside of the project, as with the global virtual store of pnpm, and the root `package.json` depends on the app package.
+- Updated dependencies
+  - @backstage/config-loader@1.11.7-next.2
+
 ## 0.1.53-next.0
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @backstage/plugin-catalog-backend
 
+## 4.1.1-next.2
+
+### Patch Changes
+
+- 830891c: If removing a parent deletes a child that the provider adds directly in the same delta mutation, the catalog now recreates the child even if its definition is unchanged. The recreated child may receive a new `metadata.uid`. A later duplicate in the delta can no longer claim a conflicting location key ahead of an earlier addition when a batch insert fails.
+- efb07e3: build(deps): Bump `glob` from 14.0.9 to 15.0.5
+- Updated dependencies
+  - @backstage/catalog-client@1.16.6-next.1
+  - @backstage/integration@2.4.1-next.1
+
 ## 4.1.1-next.1
 
 ### Patch Changes

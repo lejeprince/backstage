@@ -1,5 +1,15 @@
 # @backstage/plugin-signals
 
+## 0.0.39-next.2
+
+### Patch Changes
+
+- Updated dependencies
+  - @backstage/core-components@0.18.18-next.2
+  - @backstage/frontend-plugin-api@1.2.0-next.1
+  - @backstage/core-plugin-api@1.13.2-next.1
+  - @backstage/plugin-signals-react@0.0.30-next.1
+
 ## 0.0.39-next.1
 
 ### Patch Changes

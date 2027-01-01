@@ -1,5 +1,23 @@
 # @backstage/plugin-techdocs
 
+## 1.20.2-next.2
+
+### Patch Changes
+
+- a586271: Use the Catalog presentation API for the TechDocs search entity title instead of reading `metadata.title` directly.
+- Updated dependencies
+  - @backstage/plugin-catalog-react@4.1.1-next.2
+  - @backstage/core-components@0.18.18-next.2
+  - @backstage/catalog-client@1.16.6-next.1
+  - @backstage/frontend-plugin-api@1.2.0-next.1
+  - @backstage/integration@2.4.1-next.1
+  - @backstage/ui@0.20.2-next.2
+  - @backstage/plugin-search-react@1.13.1-next.2
+  - @backstage/core-plugin-api@1.13.2-next.1
+  - @backstage/integration-react@1.3.2-next.1
+  - @backstage/plugin-auth-react@0.1.35-next.2
+  - @backstage/plugin-techdocs-react@1.5.2-next.2
+
 ## 1.20.2-next.1
 
 ### Patch Changes

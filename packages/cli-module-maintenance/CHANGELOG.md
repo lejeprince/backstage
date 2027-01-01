@@ -1,5 +1,11 @@
 # @backstage/cli-module-maintenance
 
+## 0.1.9-next.2
+
+### Patch Changes
+
+- 4c3b813: Fixed `repo list-deprecations` failing when the project itself doesn't have the TypeScript ESLint plugin and dependencies aren't hoisted.
+
 ## 0.1.9-next.1
 
 ### Patch Changes
